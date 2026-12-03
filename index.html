@@ -759,6 +759,12 @@ function btHead(name, r) {
   else { what = `${r["판"]}${r["신호"] ? " · " + prettySig(r["신호"]) : ""}`; how = btVal("내용", r["내용"]); }
   return {mx, what, how};
 }
+function bigKo(n) {
+  if (n == null) return "-";
+  const u = [[1e16, "경"], [1e12, "조"], [1e8, "억"], [1e4, "만"]];
+  for (const [v, w] of u) if (n >= v) { const x = n / v; return (x >= 100 ? Math.round(x).toLocaleString("ko-KR") : x.toFixed(x >= 10 ? 0 : 1)) + w; }
+  return Math.round(n).toLocaleString("ko-KR");
+}
 function btStamp() {
   const p = $("#stamp");
   if (btBusy && !BT) { p.textContent = "불러오는 중…"; return; }
@@ -825,6 +831,10 @@ function renderBt() {
             cell("1차 통과", (T.p1 || 0).toLocaleString("ko-KR"), T.n ? pct(T.p1 / T.n, 3).replace("+", "") : ""),
             cell("2차 통과", (T.p2 || 0).toLocaleString("ko-KR"), T.err ? `오류 ${T.err.toLocaleString("ko-KR")}` : ""));
   card.append(kv);
+  if (P.space && P.space.total) {
+    const r = P.space.done / P.space.total;
+    card.append(el("p", "asof", `전체 경우의 수 약 ${bigKo(P.space.total)}개 중 ${bigKo(P.space.done)}개 해 봄 (${r < 0.0001 ? "0.01% 미만" : (r * 100).toFixed(r < 0.01 ? 3 : 1) + "%"}) · 같은 조건은 다시 안 함`));
+  }
   const rd = el("details", "rule"); rd.append(el("summary", null, "통과 기준 보기"));
   const ul = el("ul"); for (const x of C.rule) ul.append(el("li", null, x)); rd.append(ul); card.append(rd);
   if (days.length > 1) {
