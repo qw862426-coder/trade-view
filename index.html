@@ -680,7 +680,7 @@ async function refresh() {
 
 /* ---------- 백테스트 기록 (미니PC search5) ---------- */
 const BT_BRANCH = "search5-results", BT_FILE = "app_summary.json";
-let BT = null, btLoad = 0, btBusy = false, btErr = null, btProg = null, btSort = {}, btMore = {};
+let BT = null, btLoad = 0, btBusy = false, btErr = null, btProg = null, btSort = {}, btMore = {}, BTA = null;
 const PCT_KEY = /(연|낙폭|최악|이김|이긴날|든날비율|하루평균|손절|익절|^앞$|^뒤$|하락\d{4})$/;
 const BT_PROGS = {
   "가": {title: "가 · 일봉 기술 지표", sub: "국장·미국 둘 다 통과해야 하는 일봉 매매",
@@ -772,7 +772,9 @@ function renderHome() {
   if (BT && BT.progs) {
     const k = BT_ORDER.reduce((a, n) => a + ((BT.progs[n] && BT.progs[n].kept) || 0), 0);
     const [d] = (BT.made || "").split(" ");
-    bp.textContent = `가·나·다·라·마 · 설정치 넘긴 것 ${k.toLocaleString("ko-KR")}개` + (d ? ` · ${md(d)} 기준` : "");
+    bp.textContent = `가·나·다·라·마 · 설정치 넘긴 것 ${k.toLocaleString("ko-KR")}개` + (d ? ` · ${md(d)} 기준` : "") + (BT.health && BT.health.temp != null ? ` · CPU ${BT.health.temp.toFixed(0)}°C` : "");
+    const A = BTA && BTA.latest;
+    if (A && A.t && Date.now() - kst(A.t.slice(0, 10), A.t.slice(11) + ":00").getTime() < 48 * 3600e3) bp.textContent = "⚠ 미니PC 경보: " + A.msg;
   }
 }
 function renderBt() {
@@ -793,6 +795,19 @@ function renderBt() {
     chips.append(b);
   }
   const name = btProg, P = BT.progs[name], C = BT_PROGS[name] || {title: name, sub: "", rule: [], sorts: []};
+  const A = BTA && BTA.latest;
+  if (A && A.t && Date.now() - kst(A.t.slice(0, 10), A.t.slice(11) + ":00").getTime() < 48 * 3600e3) {
+    const n = el("div", "note err"); n.append(el("b", null, `미니PC 경보 ${md(A.t.slice(0, 10))} ${A.t.slice(11)} · `), document.createTextNode(A.msg)); body.append(n);
+  }
+  const H = BT.health;
+  if (H && H.temp != null) {
+    const hc = el("div", "card"); const hh = el("div", "shead"); const hd = el("span", "dot");
+    hd.style.setProperty("--c", H.temp >= 85 ? "var(--up)" : H.temp >= 75 ? "var(--s4)" : "var(--s5)");
+    hh.append(hd, el("h2", null, "미니PC 상태"), el("span", "since", H.at ? `${md(H.at.slice(0, 10))} ${H.at.slice(11)} 기준` : ""));
+    hc.append(hh);
+    hc.append(el("p", "bt-desc", `CPU ${H.temp.toFixed(0)}°C` + (H.max != null ? ` · 그날 가장 뜨거웠을 때 ${H.max.toFixed(0)}°C${H.max_at ? " (" + H.max_at.slice(11) + ")" : ""}` : "") + " · 85°C 넘으면 경보"));
+    body.append(hc);
+  }
   if (BT.date && BT.date !== new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)) {
     const n = el("div", "note warn"); n.textContent = `${mdLong(BT.date)} 기록이에요. 오늘 것이 아직 안 올라왔어요 (미니PC가 꺼졌거나 아침 정리 전일 수 있어요).`; body.append(n);
   }
@@ -859,6 +874,7 @@ async function refreshBt() {
     const txt = await gh(BT_FILE, true, BT_BRANCH);
     BT = JSON.parse(txt); btLoad = Date.now(); btErr = null;
     store.set("tv_bt", JSON.stringify(BT));
+    try { BTA = JSON.parse(await gh("alert.json", true, BT_BRANCH)); } catch (e) { BTA = null; }
   } catch (e) {
     btErr = e.status === 404 ? "아직 올라온 백테스트 기록이 없어요. 미니PC가 아침 6시 40분에 정리하고 7시 17분쯤 올라와요." : errText(e) + (BT ? " 아래는 전에 받아 둔 기록이에요." : "");
   } finally {
