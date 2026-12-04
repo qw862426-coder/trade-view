@@ -716,9 +716,9 @@ const LABEL = {
   손절: "손절", 익절: "익절", 연: "연 수익", 낙폭: "최대 낙폭", 손해: "손해 본 해", 최악: "가장 나쁜 해", 거래날: "거래한 날",
   하루평균: "거래한 날 평균 수익", 이긴날: "이긴 날 비율", 대상: "대상", 때: "언제", 방향: "방향", 배: "레버리지(배)",
   든날비율: "들어가 있던 날 비율", 매매날: "매매한 날", 하락든날: "하락장 해에 들어간 날", 판: "종류", 내용: "설정",
-  앞: "2016년까지 연 수익", 뒤: "2017년부터 연 수익", 매매: "매매 수", 이김: "이긴 비율", 시각: "찾은 때",
+  앞: "2016년까지 연 수익", 뒤: "2017년부터 연 수익", 매매: "매매 수", 이김: "이긴 비율", 시각: "찾은 때", 방식: "찾은 방법",
 };
-const VALS = {대상: {idx: "코스피200 선물", sf: "주식선물"}, 때: {day: "낮(그날 사고 팜)", night: "밤(밤에 사서 낮에 팜)", swing: "며칠 들고 감"}};
+const VALS = {방식: {순서: "넓게 둘러보기", 근처: "좋은 후보 근처"}, 대상: {idx: "코스피200 선물", sf: "주식선물"}, 때: {day: "낮(그날 사고 팜)", night: "밤(밤에 사서 낮에 팜)", swing: "며칠 들고 감"}};
 function btLabel(k) {
   if (LABEL[k]) return LABEL[k];
   const m = k.match(/^(국|미)_(.+)$/);
@@ -829,7 +829,7 @@ function renderBt() {
   kv.append(cell("지금까지 시험", (T.n || 0).toLocaleString("ko-KR") + "번", T.skip ? `해 본 조건 건너뜀 ${T.skip.toLocaleString("ko-KR")}` : ""),
             cell("마지막 날 시험", (last.n || 0).toLocaleString("ko-KR") + "번", last.d ? md(last.d) : ""),
             cell("1차 통과", (T.p1 || 0).toLocaleString("ko-KR"), T.n ? pct(T.p1 / T.n, 3).replace("+", "") : ""),
-            cell("2차 통과", (T.p2 || 0).toLocaleString("ko-KR"), T.err ? `오류 ${T.err.toLocaleString("ko-KR")}` : ""));
+            cell("2차 통과", (T.p2 || 0).toLocaleString("ko-KR"), T.err ? `오류 ${T.err.toLocaleString("ko-KR")}` : T.near ? `그중 근처 파 보기 시험 ${T.near.toLocaleString("ko-KR")}번` : ""));
   card.append(kv);
   if (P.space && P.space.total) {
     const r = P.space.done / P.space.total;
@@ -868,6 +868,7 @@ function renderBt() {
     for (const [lab, txt, v] of mx) { const sp = el("span"); sp.append(el("small", null, lab)); const b = el("b", v == null ? null : dir(v), txt); sp.append(b); mxe.append(sp); }
     right.append(mxe, el("div", "what", what), el("div", "how", how));
     if (name === "라") { const bd = el("span", "badge", r["통과2"] ? "2차 통과" : r["통과1"] ? "1차 통과" : "기준(연 50%) 아래"); mxe.append(bd); }
+    if (r["방식"] === "근처") mxe.append(el("span", "pill", "근처"));
     s.append(right); d.append(s);
     const tb = el("table");
     for (const [k, v] of Object.entries(r)) { if (k === "통과1" || k === "통과2" && name !== "라") continue; const tr = el("tr"); tr.append(el("td", null, btLabel(k)), el("td", null, btVal(k, v))); tb.append(tr); }
