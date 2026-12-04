@@ -201,6 +201,9 @@ details.rule li{margin:3px 0}
 .cand td{padding:4px 0;border-top:1px solid var(--grid);vertical-align:top}
 .cand td:first-child{color:var(--muted);width:48%;padding-right:8px}
 .more{margin-top:6px}
+.kinh{margin:12px 0 0 36px!important}
+.cand .kin{margin:6px 0 0 36px;padding:8px 10px;border-radius:10px;background:var(--plane)}
+.cand .kin .mx b{font-size:13.5px}
 .daytbl{width:100%;border-collapse:collapse;margin-top:8px;font-size:12.5px;font-variant-numeric:tabular-nums}
 .daytbl th,.daytbl td{padding:4px;text-align:right;border-top:1px solid var(--grid)}
 .daytbl th:first-child,.daytbl td:first-child{text-align:left}
@@ -849,7 +852,7 @@ function renderBt() {
 
   const top = (P.top || []).slice();
   const lc = el("div", "card");
-  const lh = el("div", "ch-h"); lh.append(el("h2", null, "상위 후보"), el("span", null, top.length ? `${top.length}개 중` : "")); lc.append(lh);
+  const lh = el("div", "ch-h"); lh.append(el("h2", null, "상위 후보"), el("span", null, P.fams ? `가족 ${P.fams.toLocaleString("ko-KR")}개 중` : top.length ? `${top.length}개 중` : "")); lc.append(lh);
   if (!top.length) { lc.append(el("p", "empty", "아직 설정치를 넘긴 것이 없어요.")); body.append(lc); return; }
   const sk = btSort[name] || (C.sorts[0] && C.sorts[0][0]);
   if (C.sorts.length > 1) {
@@ -868,14 +871,24 @@ function renderBt() {
     for (const [lab, txt, v] of mx) { const sp = el("span"); sp.append(el("small", null, lab)); const b = el("b", v == null ? null : dir(v), txt); sp.append(b); mxe.append(sp); }
     right.append(mxe, el("div", "what", what), el("div", "how", how));
     if (name === "라") { const bd = el("span", "badge", r["통과2"] ? "2차 통과" : r["통과1"] ? "1차 통과" : "기준(연 50%) 아래"); mxe.append(bd); }
-    if (r["방식"] === "근처") mxe.append(el("span", "pill", "근처"));
+    if (r._n > 1) mxe.append(el("span", "pill", `비슷한 것 ${r._n - 1}개 더`));
+    else if (r["방식"] === "근처") mxe.append(el("span", "pill", "근처"));
     s.append(right); d.append(s);
     const tb = el("table");
-    for (const [k, v] of Object.entries(r)) { if (k === "통과1" || k === "통과2" && name !== "라") continue; const tr = el("tr"); tr.append(el("td", null, btLabel(k)), el("td", null, btVal(k, v))); tb.append(tr); }
-    d.append(tb); lc.append(d);
+    for (const [k, v] of Object.entries(r)) { if (k[0] === "_" || k === "통과1" || k === "통과2" && name !== "라") continue; const tr = el("tr"); tr.append(el("td", null, btLabel(k)), el("td", null, btVal(k, v))); tb.append(tr); }
+    d.append(tb);
+    if (r._kin && r._kin.length) {
+      d.append(el("p", "subh kinh", `같은 가족(근처에서 찾은 비슷한 것) ${r._n - 1}개 중 좋은 ${r._kin.length}개`));
+      for (const q of r._kin) {
+        const h = btHead(name, q); const box = el("div", "kin"); const m2 = el("div", "mx");
+        for (const [lab, txt, v] of h.mx) { const sp = el("span"); sp.append(el("small", null, lab), el("b", v == null ? null : dir(v), txt)); m2.append(sp); }
+        box.append(m2, el("div", "what", h.what), el("div", "how", h.how)); d.append(box);
+      }
+    }
+    lc.append(d);
   });
   if (top.length > show) { const mb = el("button", "btn ghost more", `더 보기 (${top.length - show}개 더)`); mb.onclick = () => { btMore[name] = true; renderBt(); }; lc.append(mb); }
-  lc.append(el("p", "small", "순위 칸 기준 상위 30개까지만 받아 와요. 줄을 누르면 모든 숫자가 보여요. 과거 성적이라 운일 수 있어서, 쓰기 전에 꼭 따로 확인해요."));
+  lc.append(el("p", "small", "근처 파 보기로 나온 비슷한 것들은 한 가족으로 묶어 가장 좋은 것 하나만 보여요(누르면 친척들도 보여요). 가족 상위 30개까지 받아 와요. 과거 성적이라 운일 수 있어서, 쓰기 전에 꼭 따로 확인해요."));
   body.append(lc);
 }
 async function refreshBt() {
