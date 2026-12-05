@@ -208,6 +208,44 @@ details.rule li{margin:3px 0}
 .daytbl th,.daytbl td{padding:4px;text-align:right;border-top:1px solid var(--grid)}
 .daytbl th:first-child,.daytbl td:first-child{text-align:left}
 .daytbl thead th{color:var(--muted);font-weight:600;border-top:0}
+/* 백테스트 상세보기 */
+.chk{border-top:1px solid var(--grid);padding:10px 0 2px;display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;color:inherit;font:inherit}
+.chk:first-of-type{border-top:0}
+.chk b{font-size:14.5px}
+.chk .one{grid-column:1;color:var(--ink2);font-size:12.5px}
+.chk .go{grid-row:1 / span 2;grid-column:2;color:var(--muted);font-size:13px;font-weight:600;white-space:nowrap}
+.badge.ok{background:rgba(27,175,122,.14);color:var(--s5)}
+.badge.no{background:var(--err-bg);color:var(--err-ink)}
+.pts{list-style:none;margin:10px 0 0;padding:0}
+.pts li{padding:6px 0 6px 22px;position:relative;font-size:13.5px;border-top:1px solid var(--grid)}
+.pts li:first-child{border-top:0}
+.pts li::before{content:"✓";position:absolute;left:2px;color:var(--s5);font-weight:700}
+.pts li.w::before{content:"!";left:6px;color:var(--warn-ink)}
+.pts li.w{color:var(--ink)}
+.how2{margin:8px 0 0;padding-left:18px;font-size:13.5px}
+.how2 li{margin:5px 0}
+.how2 ul{margin:4px 0 0;padding-left:16px;color:var(--ink2)}
+.per{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0}
+.per .dl .v{font-size:16px}
+.mkline{display:flex;flex-wrap:wrap;gap:4px 14px;margin:10px 0 0;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.mkline b{color:var(--ink)}
+.yt{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px;font-variant-numeric:tabular-nums}
+.yt th,.yt td{padding:5px 4px;text-align:right;border-top:1px solid var(--grid)}
+.yt th:first-child,.yt td:first-child{text-align:left}
+.yt thead th{color:var(--muted);font-weight:600;border-top:0}
+.yt tr.hid td{background:var(--plane)}
+.yt td small{color:var(--muted);font-size:11px}
+.trl{list-style:none;margin:6px 0 0;padding:0}
+.trl li{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:7px 0;border-top:1px solid var(--grid);font-size:13.5px}
+.trl li:first-child{border-top:0}
+.trl .nm{font-weight:600}
+.trl .q{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.trl .meta{grid-column:1 / -1;color:var(--muted);font-size:12px}
+.acct{position:relative;margin-top:8px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.acct svg{display:block;width:100%;overflow:visible}
+.acct text{font-size:10.5px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.acct .zl{font-size:10.5px;fill:var(--ink2);font-weight:600}
+.acro{font-size:12.5px;color:var(--ink2);min-height:18px;margin-top:4px;font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--s3);outline-offset:2px}
 </style>
@@ -253,6 +291,8 @@ details.rule li{margin:3px 0}
       <div class="chips" id="btChips" role="tablist"></div>
       <div id="btBody"></div>
     </section>
+
+    <section id="btd" hidden></section>
 
     <section id="tab-sum">
       <div id="cards"></div>
@@ -464,6 +504,7 @@ function renderStamp() {
   const p = $("#stamp");
   if (VIEW === "home") { p.textContent = "보고 싶은 기록을 고르세요"; renderHome(); return; }
   if (VIEW === "bt") { btStamp(); return; }
+  if (VIEW === "btd") return;
   if (VIEW === "setup") { p.textContent = "설정"; return; }
   if (!DATA) { p.textContent = TOKEN ? "불러오는 중…" : "열쇠를 넣으면 기록이 보여요"; return; }
   const mode = DATA.mode ? DATA.mode + " · " : "";
@@ -683,6 +724,7 @@ async function refresh() {
 
 /* ---------- 백테스트 기록 (미니PC search5) ---------- */
 const BT_BRANCH = "search5-results", BT_FILE = "app_summary.json";
+let BTD = null, btdId = null;
 let BT = null, btLoad = 0, btBusy = false, btErr = null, btProg = null, btSort = {}, btMore = {}, BTA = null;
 const PCT_KEY = /(연|낙폭|최악|이김|이긴날|든날비율|하루평균|손절|익절|^앞$|^뒤$|하락\d{4})$/;
 const BT_PROGS = {
@@ -781,7 +823,8 @@ function renderHome() {
   if (BT && BT.progs) {
     const k = BT_ORDER.reduce((a, n) => a + ((BT.progs[n] && BT.progs[n].kept) || 0), 0);
     const [d] = (BT.made || "").split(" ");
-    bp.textContent = `가·나·다·라·마 · 설정치 넘긴 것 ${k.toLocaleString("ko-KR")}개` + (d ? ` · ${md(d)} 기준` : "") + (BT.health && BT.health.temp != null ? ` · CPU ${BT.health.temp.toFixed(0)}°C` : "");
+    const nc = btdItems().length;
+    bp.textContent = `가·나·다·라·마 · 설정치 넘긴 것 ${k.toLocaleString("ko-KR")}개` + (nc ? ` · 확인 통과 ${nc}개` : "") + (d ? ` · ${md(d)} 기준` : "") + (BT.health && BT.health.temp != null ? ` · CPU ${BT.health.temp.toFixed(0)}°C` : "");
     const A = BTA && BTA.latest;
     if (A && A.t && Date.now() - kst(A.t.slice(0, 10), A.t.slice(11) + ":00").getTime() < 48 * 3600e3) bp.textContent = "⚠ 미니PC 경보: " + A.msg;
   }
@@ -800,6 +843,7 @@ function renderBt() {
     const P = BT.progs[n]; if (!P) continue;
     const b = el("button"); b.setAttribute("aria-pressed", String(n === btProg)); b.setAttribute("role", "tab");
     b.append(document.createTextNode(n + " "), el("span", "n", P.error ? "!" : (P.kept || 0).toLocaleString("ko-KR")));
+    if (btdItems(n).length) b.append(document.createTextNode(" ✓"));
     b.onclick = () => { btProg = n; renderBt(); };
     chips.append(b);
   }
@@ -819,6 +863,14 @@ function renderBt() {
   }
   if (BT.date && BT.date !== new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)) {
     const n = el("div", "note warn"); n.textContent = `${mdLong(BT.date)} 기록이에요. 오늘 것이 아직 안 올라왔어요 (미니PC가 꺼졌거나 아침 정리 전일 수 있어요).`; body.append(n);
+  }
+  const chk = btdItems(name);
+  if (chk.length) {
+    const cc = el("div", "card");
+    const ch = el("div", "ch-h"); ch.append(el("h2", null, "따로 확인한 후보"), el("span", null, BTD.made ? `${md(BTD.made)} 확인` : "")); cc.append(ch);
+    cc.append(el("p", "bt-desc", "찾을 때 안 쓴 기간(2024년부터)으로 다시 시험해서 통과한 것이에요. 누르면 상세보기가 열려요."));
+    for (const it of chk) cc.append(btdRow(it));
+    body.append(cc);
   }
   const card = el("div", "card");
   const h = el("div", "shead"); const dot = el("span", "dot"); dot.style.setProperty("--c", "var(--s8)"); h.append(dot, el("h2", null, C.title)); card.append(h);
@@ -891,19 +943,175 @@ function renderBt() {
   lc.append(el("p", "small", "근처 파 보기로 나온 비슷한 것들은 한 가족으로 묶어 가장 좋은 것 하나만 보여요(누르면 친척들도 보여요). 가족 상위 30개까지 받아 와요. 과거 성적이라 운일 수 있어서, 쓰기 전에 꼭 따로 확인해요."));
   body.append(lc);
 }
+/* ---------- 백테스트 상세보기 (details.json) ---------- */
+function btdItems(n) { const a = (BTD && Array.isArray(BTD.items)) ? BTD.items : []; return n ? a.filter((x) => x["번호"] === n) : a; }
+function btdBadge(v) { const t = String(v || ""); return el("span", "badge " + (/떨어|탈락|불합/.test(t) ? "no" : /주의/.test(t) ? "" : "ok"), t || "-"); }
+function btdPts(t) { return String(t || "").split(/\s*\/\s*/).map((x) => x.trim()).filter(Boolean); }
+function btdRow(it) {
+  const b = el("button", "chk"); b.type = "button";
+  const t = el("span"); t.append(el("b", null, it["이름"] || it.id), btdBadge(it["판정"]));
+  const pts = btdPts(it["한줄"]);
+  b.append(t, el("span", "go", "상세보기 ›"), el("span", "one", pts[0] || ""));
+  b.onclick = () => goBtd(it.id);
+  return b;
+}
+function hidStart() { const m = BTD && String(BTD["설명"] || "").match(/(\d{4})-(\d{2})부터/); return m ? `${m[1]}-${m[2]}` : "2024-01"; }
+function acctChart(rows, color) {
+  const box = el("div"); const wrap = el("div", "acct"); const ro = el("div", "acro");
+  rows = (rows || []).filter((r) => Array.isArray(r) && typeof r[1] === "number" && r[1] > 0);
+  if (rows.length < 2) { box.append(el("p", "empty", "계좌 기록이 없어요.")); return box; }
+  const NS = "http://www.w3.org/2000/svg", W = 340, H = 170, L = 38, R = 8, T = 10, B = 22;
+  const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  function mk(tag, at, txt) { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt != null) e.textContent = txt; svg.append(e); return e; }
+  const base = 1; // 시작 = 1 (계좌 몇 배)
+  const ys = rows.map((r) => r[1]); let lo = Math.min(base, ...ys), hi = Math.max(base, ...ys);
+  const useLog = hi / lo > 4;
+  const f = (v) => (useLog ? Math.log(v) : v);
+  const a = f(lo), bb = f(hi), pad = (bb - a) * 0.06 || 0.05;
+  const Y = (v) => T + (1 - (f(v) - (a - pad)) / (bb - a + 2 * pad)) * (H - T - B);
+  const X = (i) => L + i / (rows.length - 1) * (W - L - R);
+  // 숨긴 기간 칠하기
+  const hs = hidStart(); const hi0 = rows.findIndex((r) => r[0] >= hs);
+  if (hi0 > 0) {
+    mk("rect", {x: X(hi0), y: T, width: X(rows.length - 1) - X(hi0), height: H - T - B, fill: "var(--plane)"});
+    mk("text", {x: X(hi0) + 4, y: T + 11, class: "zl"}, "숨긴 기간");
+    mk("text", {x: L + 4, y: T + 11, class: "zl"}, "찾을 때");
+  }
+  // 눈금: 계좌 몇 배
+  const steps = useLog ? [0.5, 1, 2, 3, 5, 10, 20, 50, 100] : (() => { const out = []; const span = hi - lo; const st = span > 2 ? 1 : span > 0.8 ? 0.5 : span > 0.3 ? 0.2 : 0.1; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) out.push(+v.toFixed(2)); return out; })();
+  for (const v of steps) { if (v < lo * 0.98 || v > hi * 1.02) continue; const y = Y(v); mk("line", {x1: L, x2: W - R, y1: y, y2: y, stroke: v === 1 ? "var(--axis)" : "var(--grid)", "stroke-width": 1}); mk("text", {x: L - 5, y: y + 3.5, "text-anchor": "end"}, v === 1 ? "시작" : pct(v - 1, 0)); }
+  // 해 표시
+  let lastY = null; rows.forEach((r, i) => { const y = r[0].slice(0, 4); if (y !== lastY && r[0].slice(5) === "01") { mk("text", {x: X(i), y: H - 6, "text-anchor": "middle"}, "'" + y.slice(2)); } lastY = y; });
+  mk("path", {d: rows.map((r, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(r[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
+  const hair = mk("line", {y1: T, y2: H - B, stroke: "var(--axis)", "stroke-width": 1, opacity: 0});
+  const dot = mk("circle", {r: 3.5, fill: color, stroke: "var(--surface)", "stroke-width": 1.5, opacity: 0});
+  const say = (i) => { const r = rows[i]; const [y, m] = r[0].split("-"); ro.textContent = `${y}년 ${+m}월 말 · 시작 뒤 ${pct(r[1] - 1, 1)} (계좌 ${r[1].toFixed(2)}배)`; };
+  const show = (i) => { hair.setAttribute("x1", X(i)); hair.setAttribute("x2", X(i)); hair.setAttribute("opacity", 1); dot.setAttribute("cx", X(i)); dot.setAttribute("cy", Y(rows[i][1])); dot.setAttribute("opacity", 1); say(i); };
+  const at = (ev) => { const b = svg.getBoundingClientRect(); const xv = (ev.clientX - b.left) / b.width * W; const i = Math.max(0, Math.min(rows.length - 1, Math.round((xv - L) / (W - L - R) * (rows.length - 1)))); show(i); };
+  svg.addEventListener("pointerdown", at); svg.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) at(e); });
+  svg.addEventListener("pointerleave", () => { hair.setAttribute("opacity", 0); dot.setAttribute("opacity", 0); say(rows.length - 1); });
+  say(rows.length - 1);
+  wrap.append(svg); box.append(wrap, ro);
+  if (useLog) box.append(el("p", "small", "세로 눈금은 비율로 그렸어요(많이 불어난 계좌도 앞부분이 보이게)."));
+  return box;
+}
+function renderBtd() {
+  const box = $("#btd"); box.replaceChildren();
+  const it = btdItems().find((x) => x.id === btdId);
+  const P = $("#stamp");
+  if (!it) { const c = el("div", "card"); c.append(el("p", "empty", btBusy ? "불러오는 중…" : "이 후보의 상세 기록을 찾을 수 없어요. 새로고침해 보세요.")); box.append(c); P.textContent = ""; return; }
+  P.textContent = `${it["번호"]}번 · ${it["확인일"] ? md(it["확인일"]) + " 확인" : ""}`;
+  const hs = hidStart(), hy = +hs.slice(0, 4);
+  // 1) 한눈에
+  const c1 = el("div", "card");
+  const h1 = el("div", "shead"); const d1 = el("span", "dot"); d1.style.setProperty("--c", "var(--s8)"); h1.append(d1, el("h2", null, it["이름"] || it.id), btdBadge(it["판정"])); c1.append(h1);
+  c1.append(el("p", "asof", `찾을 때 쓴 기간: ${hy - 1}년까지 · 숨긴 기간: ${hy}년 ${+hs.slice(5)}월부터(찾을 때 안 보고 남겨 둔 시험지)`));
+  const ul = el("ul", "pts"); for (const x of btdPts(it["한줄"])) { const w = /^주의/.test(x); ul.append(el("li", w ? "w" : null, w ? x.replace(/^주의\s*:\s*/, "주의: ") : x)); } c1.append(ul);
+  box.append(c1);
+  // 2) 매매 방법
+  const how = it["매매방법"] || [];
+  if (how.length) {
+    const c2 = el("div", "card"); c2.append(el("h2", null, "매매 방법"));
+    const ol = el("ol", "how2"); let cur = null, sub = null;
+    for (const raw of how) {
+      const isSub = /^\s+·/.test(raw) || /^\s*·/.test(raw);
+      const t = String(raw).replace(/^\s*·\s*/, "").trim();
+      if (isSub && cur) { if (!sub) { sub = el("ul"); cur.append(sub); } sub.append(el("li", null, t)); }
+      else { cur = el("li", null, t); sub = null; ol.append(cur); }
+    }
+    c2.append(ol); box.append(c2);
+  }
+  // 3) 시장별
+  const M = it["시장"] || {};
+  const colors = {kr: "var(--s4)", us: "var(--s3)"};
+  for (const key of Object.keys(M)) {
+    const m = M[key]; const col = colors[key] || "var(--s8)";
+    const c = el("div", "card");
+    const hh = el("div", "shead"); const dd = el("span", "dot"); dd.style.setProperty("--c", col);
+    hh.append(dd, el("h2", null, m["이름"] || key), el("span", "since", m["자료끝"] ? `자료 ${md(m["자료끝"])}까지` : "")); c.append(hh);
+    const per = el("div", "per");
+    const cell = (k, o, w) => { const b = el("div", "dl"); b.append(el("span", "k", k)); const v = o && o["연"]; b.append(el("span", "v " + dir(v), v == null ? "-" : "연 " + pct(v, 1)), el("span", "w", o && o["낙폭"] != null ? "최대 낙폭 " + pct(o["낙폭"], 0) : (w || ""))); return b; };
+    per.append(cell("찾을 때", m["찾을때"]), cell("숨긴 기간", m["숨긴기간"]), cell("전체", m["전체"]));
+    c.append(per);
+    if (m["시장숨긴기간연"] != null && m["숨긴기간"]) {
+      const gap = m["숨긴기간"]["연"] - m["시장숨긴기간연"];
+      const n = el("p", "bt-desc"); n.append(document.createTextNode(`숨긴 기간 시장 평균(종목 똑같이 나눠 산 것) 연 ${pct(m["시장숨긴기간연"], 1)} → `), el("b", dir(gap), gap >= 0 ? `시장보다 ${pct(gap, 1).replace("+", "")} 나음` : `시장보다 ${pct(-gap, 1).replace("+", "")} 못함`));
+      c.append(n);
+    }
+    const ml = el("div", "mkline");
+    const kv = (k, v) => { const s = el("span"); s.append(document.createTextNode(k + " "), el("b", null, v)); ml.append(s); };
+    if (m["거래수"] != null) kv("거래", m["거래수"].toLocaleString("ko-KR") + "번");
+    if (m["이김"] != null) kv("이긴 비율", pct(m["이김"], 0).replace("+", ""));
+    if (m["평균수익"] != null) kv("한 번 평균", pct(m["평균수익"], 1));
+    if (m["평균일수"] != null) kv("평균 보유", Math.round(m["평균일수"]) + "거래일");
+    c.append(ml);
+    c.append(el("p", "subh", "계좌 흐름 (월말)"));
+    c.append(acctChart(m["월말계좌"], col));
+    // 연도별
+    const yr = m["연도별"] || {}, myr = m["시장연도별"] || {};
+    const years = Object.keys(yr).sort();
+    if (years.length) {
+      const det = el("details", "rule"); det.open = true; det.append(el("summary", null, "해마다 수익 (시장 평균과 비교)"));
+      const tb = el("table", "yt"); const th = el("thead"); const tr0 = el("tr");
+      for (const x of ["해", "이 전략", "시장 평균", "차이"]) tr0.append(el("th", null, x)); th.append(tr0); tb.append(th);
+      const tbody = el("tbody"); const endY = (m["자료끝"] || "").slice(0, 4);
+      for (const y of years) {
+        const v = yr[y], mv = myr[y]; const tr = el("tr", +y >= hy ? "hid" : null);
+        const td0 = el("td", null, y); if (y === endY && m["자료끝"]) td0.append(el("small", null, ` ~${+m["자료끝"].slice(5, 7)}월`));
+        tr.append(td0, el("td", dir(v), pct(v, 1)), el("td", mv == null ? null : dir(mv), mv == null ? "-" : pct(mv, 1)), el("td", mv == null ? null : dir(v - mv), mv == null ? "-" : pct(v - mv, 1)));
+        tbody.append(tr);
+      }
+      tb.append(tbody); det.append(tb);
+      det.append(el("p", "small", `색칠한 줄(${hy}년부터)이 숨긴 기간이에요.`));
+      c.append(det);
+    }
+    // 지금 들고 있는 것
+    const hold = m["지금들고있음"] || [];
+    c.append(el("p", "subh", `자료 끝날 때 들고 있는 것 ${hold.length}개`));
+    if (hold.length) {
+      const ul2 = el("ul", "trl");
+      for (const t of hold) { const li = el("li"); li.append(el("span", "nm", t["종목"] || "-"), el("span", "q " + dir(t["수익"]), t["수익"] == null ? "-" : pct(t["수익"], 1)), el("span", "meta", (t["산날"] ? `${t["산날"]}에 삼` : "") + " · 아직 안 팜")); ul2.append(li); }
+      c.append(ul2);
+    } else c.append(el("p", "small", "없어요 (모두 판 상태)."));
+    // 최근 거래
+    const rec = m["최근거래"] || [];
+    if (rec.length) {
+      const det2 = el("details", "rule"); det2.append(el("summary", null, `최근 거래 ${rec.length}개`));
+      const ul3 = el("ul", "trl");
+      for (const t of rec) { const li = el("li"); li.append(el("span", "nm", t["종목"] || "-"), el("span", "q " + dir(t["수익"]), t["수익"] == null ? "-" : pct(t["수익"], 1)), el("span", "meta", `${t["산날"] || "?"} → ${t["판날"] || "?"}` + (t["일수"] != null ? ` · ${t["일수"]}거래일` : "") + (t["이유"] ? ` · ${t["이유"]}` : ""))); ul3.append(li); }
+      det2.append(ul3); c.append(det2);
+    }
+    box.append(c);
+  }
+  // 4) 주변 숫자
+  const N = it["주변"];
+  if (N) {
+    const c4 = el("div", "card"); c4.append(el("h2", null, "주변 숫자로도 되는지"));
+    c4.append(el("p", "bt-desc", "숫자(기간·기준값)를 조금씩 바꿔서 다시 돌려 봤어요. 주변도 다 괜찮아야 운이 아닐 가능성이 커요."));
+    const kv4 = el("div", "kv4");
+    const cell = (k, v, w, d) => { const b = el("div", "dl"); b.append(el("span", "k", k), el("span", "v " + (d == null ? "" : dir(d)), v), el("span", "w", w || "")); return b; };
+    kv4.append(cell("시험한 개수", (N["개수"] ?? "-") + "개"), cell("플러스 비율", N["플러스비율"] == null ? "-" : Math.round(N["플러스비율"] * 100) + "%"),
+               cell("가운데값", N["가운데연"] == null ? "-" : "연 " + pct(N["가운데연"], 1), "주변들의 중간", N["가운데연"]), cell("이 후보", N["후보연"] == null ? "-" : "연 " + pct(N["후보연"], 1), "", N["후보연"]));
+    c4.append(kv4); box.append(c4);
+  }
+  box.append(el("p", "small", "비용(수수료·세금 일부)은 빼고 계산했지만, 세금·배당은 빠져 있어요. 과거 성적이라 앞으로도 된다는 보장은 없어요."));
+}
+function goBtd(id) { btdId = id; setView("btd"); renderBtd(); }
+
 async function refreshBt() {
   if (!TOKEN || btBusy) return; btBusy = true;
-  if (VIEW === "bt") { document.body.classList.add("loading"); $("#btnRefresh").classList.add("spin"); btStamp(); }
+  if (VIEW === "bt" || VIEW === "btd") { document.body.classList.add("loading"); $("#btnRefresh").classList.add("spin"); btStamp(); }
   try {
     const txt = await gh(BT_FILE, true, BT_BRANCH);
     BT = JSON.parse(txt); btLoad = Date.now(); btErr = null;
     store.set("tv_bt", JSON.stringify(BT));
     try { BTA = JSON.parse(await gh("alert.json", true, BT_BRANCH)); } catch (e) { BTA = null; }
+    try { BTD = JSON.parse(await gh("details.json", true, BT_BRANCH)); store.set("tv_btd", JSON.stringify(BTD)); } catch (e) { if (e.status === 404) { BTD = null; store.del("tv_btd"); } }
   } catch (e) {
     btErr = e.status === 404 ? "아직 올라온 백테스트 기록이 없어요. 미니PC가 아침 6시 40분에 정리하고 7시 17분쯤 올라와요." : errText(e) + (BT ? " 아래는 전에 받아 둔 기록이에요." : "");
   } finally {
     btBusy = false; document.body.classList.remove("loading"); $("#btnRefresh").classList.remove("spin");
-    if (VIEW === "bt") { renderBt(); if (btErr && BT) note("warn", btErr); } else renderHome();
+    if (VIEW === "bt") { renderBt(); if (btErr && BT) note("warn", btErr); } else if (VIEW === "btd") renderBtd(); else renderHome();
   }
 }
 
@@ -912,12 +1120,13 @@ const FOOT_TRADE = "봇이 GitHub에 기록을 올릴 때 바뀌어요 · 국장
 const FOOT_BT = "미니PC가 아침 6시 40분에 하루치를 정리하고, 7시 17분쯤 여기로 올라와요 (하루 한 번)";
 function setView(v) {
   VIEW = v;
-  $("#home").hidden = v !== "home"; $("#bt").hidden = v !== "bt"; $("#setup").hidden = v !== "setup";
+  $("#home").hidden = v !== "home"; $("#bt").hidden = v !== "bt"; $("#btd").hidden = v !== "btd"; $("#setup").hidden = v !== "setup";
   $("#tabs").hidden = v !== "trade";
   if (v !== "trade") { $("#tab-sum").hidden = true; $("#tab-trades").hidden = true; }
   $("#btnBack").hidden = v === "home" || (v === "setup" && !TOKEN);
-  $("#title").textContent = v === "trade" ? "자동매매" : v === "bt" ? "백테스트" : v === "setup" ? "설정" : "기록";
-  $("#foot").textContent = v === "bt" ? FOOT_BT : v === "trade" ? FOOT_TRADE : "";
+  $("#title").textContent = v === "trade" ? "자동매매" : v === "bt" ? "백테스트" : v === "btd" ? "상세보기" : v === "setup" ? "설정" : "기록";
+  $("#btnBack").setAttribute("aria-label", v === "btd" ? "백테스트로" : "처음 화면으로"); $("#btnBack").title = $("#btnBack").getAttribute("aria-label");
+  $("#foot").textContent = v === "bt" || v === "btd" ? FOOT_BT : v === "trade" ? FOOT_TRADE : "";
   if (v !== "trade") note(null);
   renderStamp();
   scrollTo(0, 0);
@@ -940,7 +1149,7 @@ function showSetup() {
     box.append(el("p", null, `열쇠: 이 폰에 저장돼 있어요 (…${TOKEN.slice(-4)})`));
     const ch = el("button", "btn ghost", "열쇠 바꾸기"); ch.onclick = () => askToken(box);
     const del = el("button", "btn danger", "이 폰에서 열쇠 지우기");
-    del.onclick = () => { TOKEN = null; store.del("tv_token"); store.del("tv_data"); store.del("tv_logs"); store.del("tv_bt"); DATA = null; BT = null; note(null); render(); showSetup(); };
+    del.onclick = () => { TOKEN = null; store.del("tv_token"); store.del("tv_data"); store.del("tv_logs"); store.del("tv_bt"); store.del("tv_btd"); DATA = null; BT = null; BTD = null; note(null); render(); showSetup(); };
     const back = el("button", "btn", "돌아가기"); back.onclick = goHome;
     box.append(back, ch, del);
     box.append(el("p", "small", "기록은 봇이 GitHub에 올릴 때 바뀌어요: 국장 마감 뒤(오후 3시 반쯤), 미장 마감 뒤(아침 6시쯤), 그 밖에 바뀐 게 있으면 1시간마다. 폰을 잃어버리면 GitHub에서 열쇠(app-read)를 지우면 돼요."));
@@ -973,9 +1182,9 @@ function askToken(box) {
 
 /* ---------- 시작 ---------- */
 for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => showTab(b.dataset.tab);
-$("#btnRefresh").onclick = () => (VIEW === "bt" ? refreshBt() : refresh());
+$("#btnRefresh").onclick = () => (VIEW === "bt" || VIEW === "btd" ? refreshBt() : refresh());
 $("#btnGear").onclick = () => (VIEW !== "setup" ? showSetup() : goHome());
-$("#btnBack").onclick = goHome;
+$("#btnBack").onclick = () => (VIEW === "btd" ? goBt() : goHome());
 $("#goTrade").onclick = goTrade;
 $("#goBt").onclick = goBt;
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => DATA && !$("#tab-sum").hidden && renderChart(), 150); });
@@ -987,6 +1196,7 @@ document.addEventListener("visibilitychange", () => {
 DATA = store.json("tv_data", null);
 if (DATA && !DATA.strat) DATA = null;
 BT = store.json("tv_bt", null);
+BTD = store.json("tv_btd", null);
 if (TOKEN) { goHome(); render(); refresh(); refreshBt(); } else showSetup();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
