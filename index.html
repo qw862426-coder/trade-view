@@ -208,6 +208,19 @@ details.rule li{margin:3px 0}
 .daytbl th,.daytbl td{padding:4px;text-align:right;border-top:1px solid var(--grid)}
 .daytbl th:first-child,.daytbl td:first-child{text-align:left}
 .daytbl thead th{color:var(--muted);font-weight:600;border-top:0}
+/* 걸러 보기 */
+details.flt{margin:10px 0 4px;background:var(--plane);border-radius:12px;padding:8px 10px}
+details.flt summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--ink)}
+.frow{display:flex;align-items:center;gap:8px;margin-top:8px}
+.ftg{border:0;background:var(--chip);border-radius:999px;padding:7px 12px;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.frow .ftg{min-width:96px;text-align:center}
+.ftg[aria-pressed="true"]{background:var(--chip-on);color:var(--chip-on-ink)}
+.frow input{width:72px;font:inherit;font-size:16px;padding:6px 8px;border-radius:10px;border:0;box-shadow:inset 0 0 0 1px var(--axis);background:var(--surface);color:var(--ink);font-variant-numeric:tabular-nums}
+.frow:not(.on) input{opacity:.55}
+.frow .u,.fact .u{color:var(--muted);font-size:13px}
+.fact{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.fhint{color:var(--muted);font-size:12px;margin:8px 0 2px}
+.fres{font-size:13px;color:var(--ink2);margin:8px 0 2px}
 /* 백테스트 상세보기 */
 .chk{border-top:1px solid var(--grid);padding:10px 0 2px;display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;color:inherit;font:inherit}
 .chk:first-of-type{border-top:0}
@@ -902,20 +915,192 @@ function renderBt() {
   }
   body.append(card);
 
-  const top = (P.top || []).slice();
   const lc = el("div", "card");
-  const lh = el("div", "ch-h"); lh.append(el("h2", null, "상위 후보"), el("span", null, P.fams ? `가족 ${P.fams.toLocaleString("ko-KR")}개 중` : top.length ? `${top.length}개 중` : "")); lc.append(lh);
-  if (!top.length) { lc.append(el("p", "empty", "아직 설정치를 넘긴 것이 없어요.")); body.append(lc); return; }
+  body.append(lc);
+  renderBtTop(name, P, C, lc);
+}
+/* ---------- 상위 후보 걸러 보기 ---------- */
+const BTF_DEF = {
+  loss: {lab: "손해 본 해", unit: "번 이하", v: 1},
+  dd:   {lab: "최대 낙폭", unit: "% 이하", v: 30},
+  ret:  {lab: "연 수익률", unit: "% 이상", v: 10},
+  tr:   {lab: "거래 수", unit: "번 이상", v: 100},
+};
+const BTF_ORDER = ["loss", "dd", "ret", "tr"];
+let BTF = store.json("tv_btf", {});           // {가: {loss:{on,v}, ...}, ...} 이 폰에만 저장
+const BTCSV = {}, BTCSV_ST = {};               // 후보_X.csv.gz (상위 300개) 받아 둔 것
+function btfOf(n) {
+  const f = BTF[n] || (BTF[n] = {});
+  for (const k of BTF_ORDER) if (!f[k]) f[k] = {on: false, v: k === "tr" && n === "라" ? 30 : BTF_DEF[k].v};
+  return f;
+}
+function btfOn(n) { const f = btfOf(n); return BTF_ORDER.some((k) => f[k].on && isFinite(f[k].v)); }
+function btfSave() { store.set("tv_btf", JSON.stringify(BTF)); }
+const both = (n) => n === "가" || n === "마";
+function mn(a, b) { return a == null ? b : b == null ? a : Math.min(a, b); }
+function mxv(a, b) { return a == null ? b : b == null ? a : Math.max(a, b); }
+function btfVal(n, k, r) {
+  if (k === "loss") return both(n) ? mxv(r["국_손해"], r["미_손해"]) : r["손해"];
+  if (k === "dd") { const v = both(n) ? mn(r["국_낙폭"], r["미_낙폭"]) : r["낙폭"]; return v == null ? null : Math.abs(v); }
+  if (k === "ret") return both(n) ? (r["최저연"] ?? mn(r["국_연"], r["미_연"])) : r["연"];
+  if (k === "tr") return both(n) ? mn(r["국_거래"], r["미_거래"]) : n === "나" ? r["거래날"] : n === "다" ? r["매매날"] : r["매매"];
+  return null;
+}
+function btfPass(n, r) {
+  const f = btfOf(n);
+  for (const k of BTF_ORDER) {
+    const c = f[k]; if (!c.on || !isFinite(c.v)) continue;
+    const v = btfVal(n, k, r); if (v == null || isNaN(v)) return false;
+    if (k === "loss" && v > c.v) return false;
+    if (k === "dd" && v * 100 > c.v + 1e-9) return false;
+    if (k === "ret" && v * 100 < c.v - 1e-9) return false;
+    if (k === "tr" && v < c.v) return false;
+  }
+  return true;
+}
+function btfHint(n) {
+  const tr = n === "나" ? "거래 수는 거래한 날 수" : n === "다" ? "거래 수는 매매한 날 수" : n === "라" ? "거래 수는 매매 수" : "";
+  if (both(n)) return "국장·미국 둘 다 맞아야 남아요 (연 수익은 낮은 쪽, 낙폭은 큰 쪽, 손해 본 해는 많은 쪽, 거래 수는 적은 쪽으로 봐요). 2023년까지 시험한 성적 기준이에요.";
+  return tr + "예요. 2023년까지 시험한 성적 기준이에요.";
+}
+function parseCsv(t) {
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && t[i + 1] === "\n") i++; row.push(f); f = ""; if (row.length > 1 || row[0] !== "") rows.push(row); row = []; }
+    else f += c;
+  }
+  if (f !== "" || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+const CSV_STR = new Set(["키", "설정", "가족", "지표", "신호", "내용", "판", "살때", "팔때", "시각", "방식", "고르기", "파는법", "필터", "대상", "때", "방향"]);
+function csvRows(text) {
+  const rows = parseCsv(text); if (!rows.length) return [];
+  const h = rows[0].map((x) => x.replace(/^\ufeff/, ""));
+  return rows.slice(1).map((a) => {
+    const o = {};
+    h.forEach((k, i) => {
+      let v = a[i] ?? "";
+      if (v === "") v = null; else if (v === "True") v = true; else if (v === "False") v = false;
+      else if (!CSV_STR.has(k) && /^-?\d+(\.\d+)?(e-?\d+)?$/i.test(v)) v = Number(v);
+      o[k] = v;
+    });
+    o._fam = o["가족"] || o["키"]; delete o["가족"]; delete o["키"]; delete o["설정"];
+    return o;
+  });
+}
+async function ghGz(path, branch) {
+  const r = await fetch(API + encodeURIComponent(path) + "?ref=" + branch, {headers: {Authorization: "Bearer " + TOKEN, Accept: "application/vnd.github.raw+json"}, cache: "no-store"});
+  if (!r.ok) { const e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (buf[0] === 0x1f && buf[1] === 0x8b) {
+    if (typeof DecompressionStream === "undefined") throw new Error("이 폰 브라우저가 압축 풀기를 못 해요");
+    const ds = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return await new Response(ds).text();
+  }
+  return new TextDecoder().decode(buf);
+}
+async function loadCsv(n, again) {
+  const key = (BT && BT.made) || "";
+  if (BTCSV[n] && BTCSV[n].key === key) return;
+  if (BTCSV_ST[n] === "busy" || !TOKEN) return;
+  BTCSV_ST[n] = "busy"; again();
+  try { BTCSV[n] = {key, rows: csvRows(await ghGz(`후보_${n}.csv.gz`, BT_BRANCH))}; BTCSV_ST[n] = "ok"; }
+  catch (e) { BTCSV_ST[n] = "fail"; }
+  again();
+}
+/* 걸러 낸 것을 가족끼리 묶음: 가족마다 가장 좋은 것 하나 + 친척 3개 */
+function groupFam(n, rows, sk) {
+  const srt = (a, b) => btSortKey(n, sk, b) - btSortKey(n, sk, a);
+  const fam = new Map();
+  for (const r of rows) { const k = r._fam || JSON.stringify([r["지표"], r["신호"], r["내용"], r["N"], r["K"]]); if (!fam.has(k)) fam.set(k, []); fam.get(k).push(r); }
+  const out = [];
+  for (const arr of fam.values()) { arr.sort(srt); out.push(Object.assign({}, arr[0], {_n: arr.length, _kin: arr.slice(1, 4)})); }
+  return out.sort(srt);
+}
+function renderBtTop(name, P, C, lc) {
+  const again = () => { if (VIEW === "bt" && btProg === name) { lc.replaceChildren(); renderBtTop(name, P, C, lc); } };
+  const top0 = (P.top || []).slice();
+  const lh = el("div", "ch-h"); const lhs = el("span"); lh.append(el("h2", null, "상위 후보"), lhs); lc.append(lh);
+  if (!top0.length) { lhs.textContent = ""; lc.append(el("p", "empty", "아직 설정치를 넘긴 것이 없어요.")); return; }
   const sk = btSort[name] || (C.sorts[0] && C.sorts[0][0]);
+
+  /* 걸러 보기 칸 */
+  const f = btfOf(name);
+  const fd = el("details", "flt"); fd.open = btfOn(name) || !!btMore["f_" + name];
+  fd.ontoggle = () => { btMore["f_" + name] = fd.open; };
+  const fs = el("summary"); fs.append(document.createTextNode("걸러 보기"));
+  const onN = BTF_ORDER.filter((k) => f[k].on).length;
+  if (onN) fs.append(el("span", "pill", `${onN}개 켬`));
+  fd.append(fs);
+  const listBox = el("div");
+  for (const k of BTF_ORDER) {
+    const D = BTF_DEF[k], c = f[k];
+    const row = el("div", "frow" + (c.on ? " on" : ""));
+    const tg = el("button", "ftg", D.lab); tg.type = "button"; tg.setAttribute("aria-pressed", String(c.on));
+    const inp = el("input"); inp.type = "number"; inp.inputMode = k === "loss" || k === "tr" ? "numeric" : "decimal"; inp.min = "0"; inp.step = k === "loss" || k === "tr" ? "1" : "any";
+    inp.value = String(c.v); inp.setAttribute("aria-label", D.lab + " " + D.unit);
+    const u = el("span", "u", D.unit);
+    tg.onclick = () => { c.on = !c.on; btfSave(); again(); };
+    let tm;
+    inp.oninput = () => {
+      const v = parseFloat(inp.value);
+      if (!isNaN(v) && v >= 0) { c.v = v; if (!c.on) { c.on = true; tg.setAttribute("aria-pressed", "true"); row.classList.add("on"); } btfSave(); clearTimeout(tm); tm = setTimeout(() => drawList(), 250); }
+    };
+    row.append(tg, inp, u); fd.append(row);
+  }
+  const fa = el("div", "fact");
+  const off = el("button", "ftg", "모두 끄기"); off.type = "button"; off.onclick = () => { for (const k of BTF_ORDER) f[k].on = false; btfSave(); again(); };
+  fa.append(el("span", "u", "켠 것을 모두 맞는 것만 남겨요"), off);
+  fd.append(fa, el("p", "fhint", btfHint(name)));
+  lc.append(fd);
+
+  /* 순서 */
   if (C.sorts.length > 1) {
     const sr = el("div", "sortrow"); sr.style.marginTop = "8px"; sr.append(el("span", null, "순서"));
     const sc = el("div", "chips");
     for (const [k, lab] of C.sorts) { const b = el("button", null, lab); b.setAttribute("aria-pressed", String(k === sk)); b.onclick = () => { btSort[name] = k; renderBt(); }; sc.append(b); }
     sr.append(sc); lc.append(sr);
   }
-  if (sk) top.sort((a, b) => btSortKey(name, sk, b) - btSortKey(name, sk, a));
-  const show = btMore[name] ? top.length : Math.min(10, top.length);
-  top.slice(0, show).forEach((r, i) => {
+  lc.append(listBox);
+
+  function drawList() {
+    listBox.replaceChildren();
+    const fon = btfOn(name);
+    let top, src = "";
+    if (!fon) {
+      top = top0; if (sk) top.sort((a, b) => btSortKey(name, sk, b) - btSortKey(name, sk, a));
+      lhs.textContent = P.fams ? `가족 ${P.fams.toLocaleString("ko-KR")}개 중` : `${top.length}개 중`;
+    } else {
+      const csv = BTCSV[name] && BTCSV[name].key === ((BT && BT.made) || "") ? BTCSV[name].rows : null;
+      if (!csv && BTCSV_ST[name] !== "fail") loadCsv(name, again);
+      let pool;
+      if (csv && csv.length) { pool = csv; src = `받아 온 상위 ${csv.length}개`; }
+      else {
+        pool = []; for (const r of top0) { pool.push(r); for (const q of r._kin || []) pool.push(Object.assign({_fam: "k" + pool.length}, q, {_famOf: r})); }
+        src = BTCSV_ST[name] === "busy" ? "더 많은 후보 받는 중… 지금은 화면에 있는 것" : "화면에 있는 것";
+      }
+      const ok = pool.filter((r) => btfPass(name, r));
+      if (csv) top = groupFam(name, ok, sk);
+      else { top = ok.map((r) => Object.assign({}, r, {_n: 1, _kin: []})); top.sort((a, b) => btSortKey(name, sk, b) - btSortKey(name, sk, a)); }
+      lhs.textContent = `조건 맞는 것 ${ok.length}개`;
+      const nt = el("p", "fres"); nt.append(el("b", null, `${pool.length}개 중 ${ok.length}개`), document.createTextNode(` 남음 · ${src}` + (csv ? ` · 가족 ${top.length}개로 묶음` : "")));
+      listBox.append(nt);
+      if (!top.length) { listBox.append(el("p", "empty", "조건을 다 맞는 후보가 없어요. 숫자를 조금 풀어 보세요.")); return; }
+    }
+    const show = btMore[name] ? top.length : Math.min(10, top.length);
+    top.slice(0, show).forEach((r, i) => listBox.append(candEl(name, r, i)));
+    if (top.length > show) { const mb = el("button", "btn ghost more", `더 보기 (${top.length - show}개 더)`); mb.onclick = () => { btMore[name] = true; drawList(); }; listBox.append(mb); }
+    listBox.append(el("p", "small", fon
+      ? "걸러 보기는 미니PC가 올려 준 상위 후보(최대 300개) 안에서만 걸러요. 설정치를 넘긴 전체 중 300개 밖에 있는 것은 여기 안 나와요. 과거 성적이라 운일 수 있어서, 쓰기 전에 꼭 따로 확인해요."
+      : "근처 파 보기로 나온 비슷한 것들은 한 가족으로 묶어 가장 좋은 것 하나만 보여요(누르면 친척들도 보여요). 가족 상위 30개까지 받아 와요. 과거 성적이라 운일 수 있어서, 쓰기 전에 꼭 따로 확인해요."));
+  }
+  drawList();
+}
+function candEl(name, r, i) {
     const {mx, what, how} = btHead(name, r);
     const d = el("details", "cand"); const s = el("summary");
     s.append(el("span", "rk", String(i + 1)));
@@ -937,11 +1122,7 @@ function renderBt() {
         box.append(m2, el("div", "what", h.what), el("div", "how", h.how)); d.append(box);
       }
     }
-    lc.append(d);
-  });
-  if (top.length > show) { const mb = el("button", "btn ghost more", `더 보기 (${top.length - show}개 더)`); mb.onclick = () => { btMore[name] = true; renderBt(); }; lc.append(mb); }
-  lc.append(el("p", "small", "근처 파 보기로 나온 비슷한 것들은 한 가족으로 묶어 가장 좋은 것 하나만 보여요(누르면 친척들도 보여요). 가족 상위 30개까지 받아 와요. 과거 성적이라 운일 수 있어서, 쓰기 전에 꼭 따로 확인해요."));
-  body.append(lc);
+    return d;
 }
 /* ---------- 백테스트 상세보기 (details.json) ---------- */
 function btdItems(n) { const a = (BTD && Array.isArray(BTD.items)) ? BTD.items : []; return n ? a.filter((x) => x["번호"] === n) : a; }
