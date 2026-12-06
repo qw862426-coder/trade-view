@@ -219,6 +219,10 @@ details.flt summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--in
 .frow:not(.on) input{opacity:.55}
 .frow .u,.fact .u{color:var(--muted);font-size:13px}
 .fact{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.flab{min-width:96px;text-align:center;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.mkb{align-self:center;font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.mkb.kr{background:#dbe7ff;color:#1d4ed8}
+.mkb.us{background:#fde4cf;color:#a14a07}
 .fhint{color:var(--muted);font-size:12px;margin:8px 0 2px}
 .fres{font-size:13px;color:var(--ink2);margin:8px 0 2px}
 /* 백테스트 상세보기 */
@@ -934,7 +938,19 @@ function btfOf(n) {
   for (const k of BTF_ORDER) if (!f[k]) f[k] = {on: false, v: k === "tr" && n === "라" ? 30 : BTF_DEF[k].v};
   return f;
 }
-function btfOn(n) { const f = btfOf(n); return BTF_ORDER.some((k) => f[k].on && isFinite(f[k].v)); }
+function btfOn(n) { const f = btfOf(n); return BTF_ORDER.some((k) => f[k].on && isFinite(f[k].v)) || (n === "라" && f.mk && f.mk !== "all"); }
+/* 라번 후보가 국장인지 미장인지: 주식몰빵은 '시장', 선물고배율은 국장 지수선물, 레버리지ETF는 지수(코스피만 국장) */
+function raMkt(r) {
+  let t = r["내용"]; if (typeof t === "string") { try { t = JSON.parse(t); } catch (e) { t = null; } }
+  t = t || {}; const pan = t["판"] || r["판"];
+  if (t["시장"] === "kr" || r["시장"] === "kr") return "kr";
+  if (t["시장"] === "us" || r["시장"] === "us") return "us";
+  if (pan === "선물고배율") return "kr";
+  const ix = t["지수"] || r["지수"];
+  if (ix) return ix === "코스피" ? "kr" : "us";
+  return null;
+}
+const MKLAB = {kr: "국장", us: "미장"};
 function btfSave() { store.set("tv_btf", JSON.stringify(BTF)); }
 const both = (n) => n === "가" || n === "마";
 function mn(a, b) { return a == null ? b : b == null ? a : Math.min(a, b); }
@@ -948,6 +964,7 @@ function btfVal(n, k, r) {
 }
 function btfPass(n, r) {
   const f = btfOf(n);
+  if (n === "라" && f.mk && f.mk !== "all" && raMkt(r) !== f.mk) return false;
   for (const k of BTF_ORDER) {
     const c = f[k]; if (!c.on || !isFinite(c.v)) continue;
     const v = btfVal(n, k, r); if (v == null || isNaN(v)) return false;
@@ -1012,15 +1029,6 @@ async function loadCsv(n, again) {
   catch (e) { BTCSV_ST[n] = "fail"; }
   again();
 }
-/* 걸러 낸 것을 가족끼리 묶음: 가족마다 가장 좋은 것 하나 + 친척 3개 */
-function groupFam(n, rows, sk) {
-  const srt = (a, b) => btSortKey(n, sk, b) - btSortKey(n, sk, a);
-  const fam = new Map();
-  for (const r of rows) { const k = r._fam || JSON.stringify([r["지표"], r["신호"], r["내용"], r["N"], r["K"]]); if (!fam.has(k)) fam.set(k, []); fam.get(k).push(r); }
-  const out = [];
-  for (const arr of fam.values()) { arr.sort(srt); out.push(Object.assign({}, arr[0], {_n: arr.length, _kin: arr.slice(1, 4)})); }
-  return out.sort(srt);
-}
 function renderBtTop(name, P, C, lc) {
   const again = () => { if (VIEW === "bt" && btProg === name) { lc.replaceChildren(); renderBtTop(name, P, C, lc); } };
   const top0 = (P.top || []).slice();
@@ -1033,10 +1041,19 @@ function renderBtTop(name, P, C, lc) {
   const fd = el("details", "flt"); fd.open = btfOn(name) || !!btMore["f_" + name];
   fd.ontoggle = () => { btMore["f_" + name] = fd.open; };
   const fs = el("summary"); fs.append(document.createTextNode("걸러 보기"));
-  const onN = BTF_ORDER.filter((k) => f[k].on).length;
+  const onN = BTF_ORDER.filter((k) => f[k].on).length + (name === "라" && f.mk && f.mk !== "all" ? 1 : 0);
   if (onN) fs.append(el("span", "pill", `${onN}개 켬`));
   fd.append(fs);
   const listBox = el("div");
+  if (name === "라") {
+    const row = el("div", "frow" + (f.mk && f.mk !== "all" ? " on" : "")); row.append(el("span", "flab", "시장"));
+    const cs = el("div", "chips");
+    for (const [k, lab] of [["all", "전체"], ["kr", "국장"], ["us", "미장"]]) {
+      const b = el("button", null, lab); b.type = "button"; b.setAttribute("aria-pressed", String((f.mk || "all") === k));
+      b.onclick = () => { f.mk = k; btfSave(); again(); }; cs.append(b);
+    }
+    row.append(cs); fd.append(row);
+  }
   for (const k of BTF_ORDER) {
     const D = BTF_DEF[k], c = f[k];
     const row = el("div", "frow" + (c.on ? " on" : ""));
@@ -1053,7 +1070,7 @@ function renderBtTop(name, P, C, lc) {
     row.append(tg, inp, u); fd.append(row);
   }
   const fa = el("div", "fact");
-  const off = el("button", "ftg", "모두 끄기"); off.type = "button"; off.onclick = () => { for (const k of BTF_ORDER) f[k].on = false; btfSave(); again(); };
+  const off = el("button", "ftg", "모두 끄기"); off.type = "button"; off.onclick = () => { for (const k of BTF_ORDER) f[k].on = false; f.mk = "all"; btfSave(); again(); };
   fa.append(el("span", "u", "켠 것을 모두 맞는 것만 남겨요"), off);
   fd.append(fa, el("p", "fhint", btfHint(name)));
   lc.append(fd);
@@ -1077,17 +1094,16 @@ function renderBtTop(name, P, C, lc) {
     } else {
       const csv = BTCSV[name] && BTCSV[name].key === ((BT && BT.made) || "") ? BTCSV[name].rows : null;
       if (!csv && BTCSV_ST[name] !== "fail") loadCsv(name, again);
-      let pool;
-      if (csv && csv.length) { pool = csv; src = `받아 온 상위 ${csv.length}개`; }
-      else {
-        pool = []; for (const r of top0) { pool.push(r); for (const q of r._kin || []) pool.push(Object.assign({_fam: "k" + pool.length}, q, {_famOf: r})); }
-        src = BTCSV_ST[name] === "busy" ? "더 많은 후보 받는 중… 지금은 화면에 있는 것" : "화면에 있는 것";
-      }
+      /* 거를 대상 = 받아 온 상위 300개 + 화면의 가족 대표·친척 (같은 것은 하나만) */
+      const pool = [], seen = new Set();
+      const add = (r) => { const k = JSON.stringify([r["판"], r["내용"], r["지표"], r["신호"], r["파는법"], r["N"], r["K"], r["살때"], r["팔때"], r["대상"], r["때"], r["배"], r["방향"], r["필터"], r["고르기"], r["손절"], r["익절"], r["연"] ?? r["최저연"]]); if (!seen.has(k)) { seen.add(k); pool.push(r); } };
+      for (const r of top0) { add(Object.assign({}, r, {_n: 1, _kin: []})); for (const q of r._kin || []) add(Object.assign({}, q)); }
+      if (csv) for (const r of csv) add(r);
+      src = csv ? `받아 온 상위 ${csv.length}개 + 화면의 가족 대표` : BTCSV_ST[name] === "busy" ? "더 많은 후보 받는 중… 지금은 화면에 있는 것" : "화면에 있는 것";
       const ok = pool.filter((r) => btfPass(name, r));
-      if (csv) top = groupFam(name, ok, sk);
-      else { top = ok.map((r) => Object.assign({}, r, {_n: 1, _kin: []})); top.sort((a, b) => btSortKey(name, sk, b) - btSortKey(name, sk, a)); }
+      top = ok.map((r) => Object.assign({}, r, {_n: 1, _kin: []})); top.sort((a, b) => btSortKey(name, sk, b) - btSortKey(name, sk, a));
       lhs.textContent = `조건 맞는 것 ${ok.length}개`;
-      const nt = el("p", "fres"); nt.append(el("b", null, `${pool.length}개 중 ${ok.length}개`), document.createTextNode(` 남음 · ${src}` + (csv ? ` · 가족 ${top.length}개로 묶음` : "")));
+      const nt = el("p", "fres"); nt.append(el("b", null, `${pool.length}개 중 ${ok.length}개`), document.createTextNode(` 남음 · ${src}`));
       listBox.append(nt);
       if (!top.length) { listBox.append(el("p", "empty", "조건을 다 맞는 후보가 없어요. 숫자를 조금 풀어 보세요.")); return; }
     }
@@ -1107,6 +1123,7 @@ function candEl(name, r, i) {
     const right = el("div"); const mxe = el("div", "mx");
     for (const [lab, txt, v] of mx) { const sp = el("span"); sp.append(el("small", null, lab)); const b = el("b", v == null ? null : dir(v), txt); sp.append(b); mxe.append(sp); }
     right.append(mxe, el("div", "what", what), el("div", "how", how));
+    if (name === "라") { const mk = raMkt(r); if (mk) mxe.prepend(el("span", "mkb " + mk, MKLAB[mk])); }
     if (name === "라") { const bd = el("span", "badge", r["통과2"] ? "2차 통과" : r["통과1"] ? "1차 통과" : "기준(연 50%) 아래"); mxe.append(bd); }
     if (r._n > 1) mxe.append(el("span", "pill", `비슷한 것 ${r._n - 1}개 더`));
     else if (r["방식"] === "근처") mxe.append(el("span", "pill", "근처"));
@@ -1118,6 +1135,7 @@ function candEl(name, r, i) {
       d.append(el("p", "subh kinh", `같은 가족(근처에서 찾은 비슷한 것) ${r._n - 1}개 중 좋은 ${r._kin.length}개`));
       for (const q of r._kin) {
         const h = btHead(name, q); const box = el("div", "kin"); const m2 = el("div", "mx");
+        if (name === "라") { const mk = raMkt(q); if (mk) m2.append(el("span", "mkb " + mk, MKLAB[mk])); }
         for (const [lab, txt, v] of h.mx) { const sp = el("span"); sp.append(el("small", null, lab), el("b", v == null ? null : dir(v), txt)); m2.append(sp); }
         box.append(m2, el("div", "what", h.what), el("div", "how", h.how)); d.append(box);
       }
