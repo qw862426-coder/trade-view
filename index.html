@@ -1032,7 +1032,9 @@ async function loadCsv(n, again) {
   try {
     try {
       const [rows, lj] = await Promise.all([ghGz(`상위_${n}.csv.gz`, LIVE_BRANCH), gh("live.json", true, LIVE_BRANCH)]);
-      LIVE = JSON.parse(lj); BTCSV[n] = {key, rows: csvRows(rows), live: true, made: LIVE.made};
+      LIVE = JSON.parse(lj); const lr = csvRows(rows);
+      if (!lr.length) throw new Error("빈 파일");                       // 비었으면 아침 기록으로
+      BTCSV[n] = {key, rows: lr, live: true, made: LIVE.made};
     } catch (e) {
       BTCSV[n] = {key, rows: csvRows(await ghGz(`후보_${n}.csv.gz`, BT_BRANCH)), live: false};
     }
