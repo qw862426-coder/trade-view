@@ -204,6 +204,10 @@ details.rule li{margin:3px 0}
 .kinh{margin:12px 0 0 36px!important}
 .cand .kin{margin:6px 0 0 36px;padding:8px 10px;border-radius:10px;background:var(--plane)}
 .cand .kin .mx b{font-size:13.5px}
+/* (2026-12-13) 찾은 지 24시간 안 된 것은 살짝 파란 바탕 — 24시간 지나면 저절로 원래대로 */
+.cand.new{background:rgba(57,135,229,.08);border-radius:10px;margin:0 -8px;padding:10px 8px;border-top-color:transparent}
+.cand .kin.new{background:rgba(57,135,229,.12)}
+.pill.newp{background:rgba(57,135,229,.16);color:var(--s3)}
 .daytbl{width:100%;border-collapse:collapse;margin-top:8px;font-size:12.5px;font-variant-numeric:tabular-nums}
 .daytbl th,.daytbl td{padding:4px;text-align:right;border-top:1px solid var(--grid)}
 .daytbl th:first-child,.daytbl td:first-child{text-align:left}
@@ -841,7 +845,7 @@ function renderHome() {
     const k = BT_ORDER.reduce((a, n) => a + ((BT.progs[n] && BT.progs[n].kept) || 0), 0);
     const [d] = (BT.made || "").split(" ");
     const nc = btdItems().length;
-    bp.textContent = `가·나·다·라·마 · 설정치 넘긴 것 ${k.toLocaleString("ko-KR")}개` + (nc ? ` · 확인 통과 ${nc}개` : "") + (d ? ` · ${md(d)} 기준` : "") + (BT.health && BT.health.temp != null ? ` · CPU ${BT.health.temp.toFixed(0)}°C` : "");
+    bp.textContent = `가·나·다·라·마 · 설정치 넘긴 것 ${k.toLocaleString("ko-KR")}개` + (nc ? ` · 확인 통과 ${nc}개` : "") + (d ? ` · ${md(d)} 기준` : "") + (btHealth() && btHealth().temp != null ? ` · CPU ${btHealth().temp.toFixed(0)}°C` : "");
     const A = BTA && BTA.latest;
     if (A && A.t && Date.now() - kst(A.t.slice(0, 10), A.t.slice(11) + ":00").getTime() < 48 * 3600e3) bp.textContent = "⚠ 미니PC 경보: " + A.msg;
   }
@@ -869,7 +873,7 @@ function renderBt() {
   if (A && A.t && Date.now() - kst(A.t.slice(0, 10), A.t.slice(11) + ":00").getTime() < 48 * 3600e3) {
     const n = el("div", "note err"); n.append(el("b", null, `미니PC 경보 ${md(A.t.slice(0, 10))} ${A.t.slice(11)} · `), document.createTextNode(A.msg)); body.append(n);
   }
-  const H = BT.health;
+  const H = btHealth();
   if (H && H.temp != null) {
     const hc = el("div", "card"); const hh = el("div", "shead"); const hd = el("span", "dot");
     hd.style.setProperty("--c", H.temp >= 85 ? "var(--up)" : H.temp >= 75 ? "var(--s4)" : "var(--s5)");
@@ -1147,15 +1151,28 @@ function renderBtTop(name, P, C, lc) {
   }
   drawList();
 }
+/* (2026-12-13) 찾은 때(시각 칸, 한국 시각)가 24시간 안이면 '새로' */
+function btIsNew(r) {
+  const t = String(r["시각"] || ""); if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(t)) return false;
+  const ms = Date.now() - kst(t.slice(0, 10), t.slice(11) + ":00").getTime();
+  return ms >= -3600e3 && ms < 24 * 3600e3;
+}
+/* (2026-12-13) 온도: 1시간마다 오는 live.json 것이 아침 기록보다 새것이면 그것을 씀 */
+function btHealth() {
+  const a = BT && BT.health, b = LIVE && LIVE.health;
+  if (b && b.temp != null && (!a || a.temp == null || String(b.at || "") >= String(a.at || ""))) return b;
+  return a;
+}
 function candEl(name, r, i) {
     const {mx, what, how} = btHead(name, r);
-    const d = el("details", "cand"); const s = el("summary");
+    const d = el("details", "cand" + (btIsNew(r) ? " new" : "")); const s = el("summary");
     s.append(el("span", "rk", String(i + 1)));
     const right = el("div"); const mxe = el("div", "mx");
     for (const [lab, txt, v] of mx) { const sp = el("span"); sp.append(el("small", null, lab)); const b = el("b", v == null ? null : dir(v), txt); sp.append(b); mxe.append(sp); }
     right.append(mxe, el("div", "what", what), el("div", "how", how));
     if (name === "라") { const mk = raMkt(r); if (mk) mxe.prepend(el("span", "mkb " + mk, MKLAB[mk])); }
     if (name === "라") { const bd = el("span", "badge", r["통과2"] ? "2차 통과" : r["통과1"] ? "1차 통과" : "기준(연 50%) 아래"); mxe.append(bd); }
+    if (btIsNew(r)) mxe.append(el("span", "pill newp", "새로 " + String(r["시각"]).slice(11)));
     if (r._n > 1) mxe.append(el("span", "pill", `비슷한 것 ${r._n - 1}개 더`));
     else if (r["방식"] === "근처") mxe.append(el("span", "pill", "근처"));
     s.append(right); d.append(s);
@@ -1165,7 +1182,7 @@ function candEl(name, r, i) {
     if (r._kin && r._kin.length) {
       d.append(el("p", "subh kinh", `같은 가족(근처에서 찾은 비슷한 것) ${r._n - 1}개 중 좋은 ${r._kin.length}개`));
       for (const q of r._kin) {
-        const h = btHead(name, q); const box = el("div", "kin"); const m2 = el("div", "mx");
+        const h = btHead(name, q); const box = el("div", "kin" + (btIsNew(q) ? " new" : "")); const m2 = el("div", "mx");
         if (name === "라") { const mk = raMkt(q); if (mk) m2.append(el("span", "mkb " + mk, MKLAB[mk])); }
         for (const [lab, txt, v] of h.mx) { const sp = el("span"); sp.append(el("small", null, lab), el("b", v == null ? null : dir(v), txt)); m2.append(sp); }
         box.append(m2, el("div", "what", h.what), el("div", "how", h.how)); d.append(box);
@@ -1337,6 +1354,7 @@ async function refreshBt() {
     for (const k of Object.keys(BTCSV)) delete BTCSV[k];
     store.set("tv_bt", JSON.stringify(BT));
     try { BTA = JSON.parse(await gh("alert.json", true, BT_BRANCH)); } catch (e) { BTA = null; }
+    try { LIVE = JSON.parse(await gh("live.json", true, LIVE_BRANCH)); } catch (e) {}   // (2026-12-13) 1시간마다 오는 온도
     try { BTD = JSON.parse(await gh("details.json", true, BT_BRANCH)); store.set("tv_btd", JSON.stringify(BTD)); } catch (e) { if (e.status === 404) { BTD = null; store.del("tv_btd"); } }
   } catch (e) {
     btErr = e.status === 404 ? "아직 올라온 백테스트 기록이 없어요. 미니PC가 아침 6시 40분에 정리하고 7시 17분쯤 올라와요." : errText(e) + (BT ? " 아래는 전에 받아 둔 기록이에요." : "");
