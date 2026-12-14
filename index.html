@@ -1035,10 +1035,13 @@ async function loadCsv(n, again) {
   BTCSV_ST[n] = "busy";
   try {
     try {
-      const [rows, lj] = await Promise.all([ghGz(`상위_${n}.csv.gz`, LIVE_BRANCH), gh("live.json", true, LIVE_BRANCH)]);
-      LIVE = JSON.parse(lj); const lr = csvRows(rows);
-      if (!lr.length) throw new Error("빈 파일");                       // 비었으면 아침 기록으로
-      BTCSV[n] = {key, rows: lr, live: true, made: LIVE.made};
+      const [rows, lj] = await Promise.all([ghGz(`상위_${n}.csv.gz`, LIVE_BRANCH).catch(() => null), gh("live.json", true, LIVE_BRANCH)]);
+      LIVE = JSON.parse(lj); const lr = rows == null ? [] : csvRows(rows);
+      const lp = LIVE.progs && LIVE.progs[n];
+      /* (2026-12-14) 미니PC가 이 번호를 정리했는데 상위가 0개(예: 나번 단타판 새로 시작) → 옛 아침 기록 대신 '0개'로 보여 줌 */
+      if (!lr.length && lp && lp.top === 0) BTCSV[n] = {key, rows: [], live: true, made: LIVE.made, empty: true};
+      else if (!lr.length) throw new Error("빈 파일");                  // 비었으면 아침 기록으로
+      else BTCSV[n] = {key, rows: lr, live: true, made: LIVE.made};
     } catch (e) {
       BTCSV[n] = {key, rows: csvRows(await ghGz(`후보_${n}.csv.gz`, BT_BRANCH)), live: false};
     }
@@ -1116,6 +1119,15 @@ function renderBtTop(name, P, C, lc) {
     let top, src = "";
     if (!BTCSV[name] || BTCSV[name].key !== csvKey()) loadCsv(name, again);
     const L = BTCSV[name] && BTCSV[name].live ? BTCSV[name] : null;
+    if (L && L.empty) {                                             // (2026-12-14) 상위 0개: 옛 목록을 보여 주지 않음
+      lhs.textContent = "통과 0개";
+      const nt = el("p", "fres"); nt.append(el("b", null, "1시간마다 바로 갱신"), document.createTextNode(` · ${(L.made || "").slice(5).replace("-", "/")} 기준`));
+      listBox.append(nt);
+      listBox.append(el("p", "empty", name === "나"
+        ? "나번은 5분봉 진짜 단타판으로 새로 시험 중이에요(2026-12-14부터). 아직 통과한 것이 0개예요. 예전 목록(하루 한 번 사고파는 일봉식)은 보여 주지 않아요."
+        : "아직 통과한 것이 0개예요."));
+      return;
+    }
     if (!fon) {
       if (L && L.rows.length) {
         top = groupFam(name, L.rows, sk);
