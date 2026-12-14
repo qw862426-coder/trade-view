@@ -846,7 +846,7 @@ function renderHome() {
     const [d] = (BT.made || "").split(" ");
     const nc = btdItems().length;
     bp.textContent = `가·나·다·라·마 · 설정치 넘긴 것 ${k.toLocaleString("ko-KR")}개` + (nc ? ` · 확인 통과 ${nc}개` : "") + (d ? ` · ${md(d)} 기준` : "") + (btHealth() && btHealth().temp != null ? ` · CPU ${btHealth().temp.toFixed(0)}°C` : "");
-    const A = BTA && BTA.latest;
+    const A = BTA && BTA.latest && BTA.latest.kind !== "ok" ? BTA.latest : null;   // kind ok = 경보 해제 알림이라 경보로 안 띄움
     if (A && A.t && Date.now() - kst(A.t.slice(0, 10), A.t.slice(11) + ":00").getTime() < 48 * 3600e3) bp.textContent = "⚠ 미니PC 경보: " + A.msg;
   }
 }
@@ -869,7 +869,7 @@ function renderBt() {
     chips.append(b);
   }
   const name = btProg, P = BT.progs[name], C = BT_PROGS[name] || {title: name, sub: "", rule: [], sorts: []};
-  const A = BTA && BTA.latest;
+  const A = BTA && BTA.latest && BTA.latest.kind !== "ok" ? BTA.latest : null;   // kind ok = 경보 해제 알림이라 경보로 안 띄움
   if (A && A.t && Date.now() - kst(A.t.slice(0, 10), A.t.slice(11) + ":00").getTime() < 48 * 3600e3) {
     const n = el("div", "note err"); n.append(el("b", null, `미니PC 경보 ${md(A.t.slice(0, 10))} ${A.t.slice(11)} · `), document.createTextNode(A.msg)); body.append(n);
   }
